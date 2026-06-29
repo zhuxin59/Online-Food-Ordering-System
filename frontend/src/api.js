@@ -18,7 +18,7 @@ api.interceptors.request.use(config => {
 api.interceptors.response.use(
   response => response.data,
   error => {
-    ElementPlus.ElMessage.error(error.message || '请求失败')
+    console.error('API Error:', error)
     return Promise.reject(error)
   }
 )
@@ -30,6 +30,7 @@ export default {
 
   // 学生信息
   getProfile: (studentId) => api.get('/student/profile', { params: { student_id: studentId } }),
+  updateProfile: (data) => api.put('/student/profile', data),
   getOrderHistory: (studentId) => api.get('/student/history', { params: { student_id: studentId } }),
 
   // 餐种
@@ -50,6 +51,7 @@ export default {
   getStudents: () => api.get('/admin/students'),
   approveStudent: (id) => api.post(`/admin/students/${id}/approve`),
   rejectStudent: (id) => api.post(`/admin/students/${id}/reject`),
+  deleteStudent: (id) => api.delete(`/admin/students/${id}`),
   rechargeBalance: (data) => api.post('/admin/balance', data),
 
   // 统计

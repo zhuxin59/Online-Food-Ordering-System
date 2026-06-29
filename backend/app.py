@@ -128,6 +128,26 @@ def get_order_history():
 
     return jsonify({'success': True, 'orders': orders})
 
+
+@app.route('/api/student/profile', methods=['PUT'])
+def update_profile():
+    student_id = request.json.get('student_id')
+    phone = request.json.get('phone')
+    avatar = request.json.get('avatar')
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    if phone is not None:
+        cursor.execute('UPDATE students SET phone = ? WHERE student_id = ?', (phone, student_id))
+    if avatar is not None:
+        cursor.execute('UPDATE students SET avatar = ? WHERE student_id = ?', (avatar, student_id))
+
+    conn.commit()
+    conn.close()
+
+    return jsonify({'success': True, 'message': '信息更新成功'})
+
 # ==================== 餐种管理 ====================
 
 @app.route('/api/meals', methods=['GET'])
@@ -368,6 +388,17 @@ def reject_student(student_id):
     cursor = conn.cursor()
 
     cursor.execute("UPDATE students SET status = 'rejected' WHERE id = ?", (student_id,))
+    conn.commit()
+    conn.close()
+
+    return jsonify({'success': True})
+
+@app.route('/api/admin/students/<int:student_id>', methods=['DELETE'])
+def delete_student(student_id):
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("DELETE FROM students WHERE id = ?", (student_id,))
     conn.commit()
     conn.close()
 

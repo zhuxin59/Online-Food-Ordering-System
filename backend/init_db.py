@@ -20,11 +20,18 @@ def init_database():
             name TEXT NOT NULL,
             password TEXT NOT NULL,
             phone TEXT,
+            avatar TEXT,
             status TEXT DEFAULT 'pending',
             balance REAL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+
+    # 为已存在的表添加avatar列（如果不存在）
+    try:
+        cursor.execute('ALTER TABLE students ADD COLUMN avatar TEXT')
+    except:
+        pass
 
     # 管理员表
     cursor.execute('''

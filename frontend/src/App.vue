@@ -5,8 +5,15 @@
       <div class="header-content">
         <h2>网上售饭系统</h2>
         <div class="user-info">
-          <span>{{ currentUser.name }}</span>
-          <el-button type="danger" size="small" @click="logout">退出</el-button>
+          <template v-if="!isAdmin">
+            <div class="user-avatar" @click="goToProfile">
+              <el-avatar :size="36" :src="currentUser.avatar || defaultAvatar">
+                {{ currentUser.name ? currentUser.name.charAt(0) : '用户' }}
+              </el-avatar>
+            </div>
+          </template>
+          <span class="user-name">{{ isAdmin ? '管理员' : currentUser.name }}</span>
+          <el-button type="danger" size="small" round @click="logout">退出</el-button>
         </div>
       </div>
       <el-menu mode="horizontal" :default-active="activeMenu" @select="handleMenuSelect">
@@ -185,10 +192,34 @@
       <div v-show="activeMenu === 'profile'" class="page">
         <h2>个人信息</h2>
         <el-card>
+          <div class="profile-header">
+            <div class="avatar-section">
+              <el-avatar :size="80" :src="currentUser.avatar || defaultAvatar">
+                {{ currentUser.name ? currentUser.name.charAt(0) : '用户' }}
+              </el-avatar>
+              <el-upload class="avatar-uploader" :show-file-list="false" :http-request="handleAvatarUpload">
+                <el-button type="primary" size="small" round>更换头像</el-button>
+              </el-upload>
+            </div>
+          </div>
           <el-descriptions :column="2" border>
             <el-descriptions-item label="学号">{{ profile.student_id }}</el-descriptions-item>
             <el-descriptions-item label="姓名">{{ profile.name }}</el-descriptions-item>
-            <el-descriptions-item label="手机号">{{ profile.phone || '未填写' }}</el-descriptions-item>
+            <el-descriptions-item label="手机号">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <template v-if="!editingPhone">
+                  <span>{{ profile.phone || '未填写' }}</span>
+                  <el-button link type="primary" size="small" @click="startEditPhone">
+                    {{ profile.phone ? '修改' : '补录' }}
+                  </el-button>
+                </template>
+                <template v-else>
+                  <el-input v-model="editPhoneForm.phone" size="small" style="width: 180px" placeholder="请输入手机号" />
+                  <el-button type="primary" size="small" @click="savePhone">保存</el-button>
+                  <el-button link type="info" size="small" @click="editingPhone = false">取消</el-button>
+                </template>
+              </div>
+            </el-descriptions-item>
             <el-descriptions-item label="账户状态">
               <el-tag :type="profile.status === 'active' ? 'success' : 'warning'">
                 {{ profile.status === 'active' ? '正常' : '待审核' }}
@@ -278,13 +309,14 @@
             </template>
           </el-table-column>
           <el-table-column prop="created_at" label="注册时间" />
-          <el-table-column label="操作">
+          <el-table-column label="操作" width="280">
             <template #default="{ row }">
               <el-button v-if="row.status === 'pending'" type="success" size="small"
                 @click="handleApprove(row.id)">通过</el-button>
               <el-button v-if="row.status === 'pending'" type="danger" size="small"
                 @click="handleReject(row.id)">拒绝</el-button>
               <el-button type="primary" size="small" @click="showRechargeDialog(row)">充值</el-button>
+              <el-button type="danger" size="small" @click="confirmDeleteStudent(row.id)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -357,7 +389,8 @@
         <el-form-item label="学号">{{ rechargeForm.student_id }}</el-form-item>
         <el-form-item label="姓名">{{ rechargeForm.name }}</el-form-item>
         <el-form-item label="充值金额">
-          <el-input-number v-model="rechargeForm.amount" :min="1" />
+          <el-input-number v-model="rechargeForm.amount" :min="1" :step="10" controls-position="right"
+            style="width: 200px" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -370,7 +403,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import api from './api.js'
 
 // 状态
@@ -388,6 +421,14 @@ const registerForm = ref({ student_id: '', name: '', password: '', phone: '' })
 const profile = ref({})
 const orders = ref([])
 const orderCount = computed(() => orders.value.length)
+const editingPhone = ref(false)
+const editPhoneForm = ref({ phone: '' })
+const defaultAvatar = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0NSIgZmlsbD0iIzY2N2V5YSIvPjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjI1IiBmaWxsPSIjZmZmZiIvPjwvc3ZnPg=='
+
+const goToProfile = () => {
+  activeMenu.value = 'profile'
+  localStorage.setItem('canteen_active_menu', 'profile')
+}
 
 // 餐种
 const meals = ref([])
@@ -483,8 +524,52 @@ const logout = () => {
   activeMenu.value = 'home'
   localStorage.removeItem('canteen_user')
   localStorage.removeItem('canteen_admin')
+  localStorage.removeItem('canteen_active_menu')
   loginForm.value = { student_id: '', password: '', username: '' }
   registerForm.value = { student_id: '', name: '', password: '', phone: '' }
+}
+
+const savePhone = async () => {
+  if (!editPhoneForm.value.phone) {
+    ElMessage.warning('请输入手机号')
+    return
+  }
+  try {
+    const res = await api.updateProfile({ student_id: currentUser.value.student_id, phone: editPhoneForm.value.phone })
+    if (res.success) {
+      ElMessage.success('手机号更新成功')
+      editingPhone.value = false
+      profile.value.phone = editPhoneForm.value.phone
+      currentUser.value.phone = editPhoneForm.value.phone
+      localStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
+    } else {
+      ElMessage.error(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('更新失败')
+  }
+}
+
+const startEditPhone = () => {
+  editPhoneForm.value.phone = profile.value.phone || ''
+  editingPhone.value = true
+}
+
+const handleAvatarUpload = async (options) => {
+  const { file } = options
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    const avatarData = e.target.result
+    currentUser.value.avatar = avatarData
+    localStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
+    // 同时更新后端
+    api.updateProfile({ student_id: currentUser.value.student_id, avatar: avatarData }).then(res => {
+      if (res.success) {
+        ElMessage.success('头像更新成功')
+      }
+    })
+  }
+  reader.readAsDataURL(file)
 }
 
 const loadProfile = async () => {
@@ -546,6 +631,7 @@ const loadMealStats = async () => {
 
 const handleMenuSelect = (key) => {
   activeMenu.value = key
+  localStorage.setItem('canteen_active_menu', key)
   if (key === 'meals') loadMeals()
   if (key === 'stats') {
     loadDailyStats()
@@ -632,6 +718,25 @@ const handleReject = async (id) => {
   loadStudents()
 }
 
+const handleDeleteStudent = async (id) => {
+  try {
+    await api.deleteStudent(id)
+    ElMessage.success('删除成功')
+    loadStudents()
+  } catch (e) {
+    ElMessage.error('删除失败')
+  }
+}
+
+const confirmDeleteStudent = async (id) => {
+  await ElMessageBox.confirm('确定要删除该学生吗？此操作不可恢复。', '确认删除', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  })
+  await handleDeleteStudent(id)
+}
+
 const showRechargeDialog = (student) => {
   rechargeForm.value = { student_id: student.student_id, name: student.name, amount: 100 }
   rechargeDialogVisible.value = true
@@ -684,10 +789,12 @@ const handleDeleteMeal = async (id) => {
 onMounted(() => {
   const user = localStorage.getItem('canteen_user')
   const admin = localStorage.getItem('canteen_admin')
+  const savedMenu = localStorage.getItem('canteen_active_menu')
   if (user) {
     currentUser.value = JSON.parse(user)
     isAdmin.value = false
     isLoggedIn.value = true
+    activeMenu.value = savedMenu || 'home'
     loadProfile()
     loadOrders()
     loadMealGroups()
@@ -695,6 +802,7 @@ onMounted(() => {
     currentUser.value = JSON.parse(admin)
     isAdmin.value = true
     isLoggedIn.value = true
+    activeMenu.value = savedMenu || 'home'
     loadStudents()
     loadAllMeals()
     loadMealGroups()
@@ -745,16 +853,59 @@ body {
 .user-info {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 15px;
 }
 
-.user-info span {
+.user-info .user-name {
   color: #fff;
-  font-size: 14px;
-  padding: 8px 16px;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 6px 14px;
   background: rgba(255, 255, 255, 0.2);
   border-radius: 20px;
   backdrop-filter: blur(10px);
+}
+
+.user-avatar {
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.user-avatar:hover {
+  transform: scale(1.1);
+}
+
+.user-avatar :deep(.el-avatar) {
+  border: 3px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.profile-header {
+  display: flex;
+  justify-content: center;
+  padding: 20px 0 30px;
+  border-bottom: 1px solid #f0f0f0;
+  margin-bottom: 20px;
+}
+
+.avatar-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+}
+
+.avatar-section :deep(.el-avatar) {
+  border: 4px solid #fff;
+  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
+}
+
+.avatar-uploader {
+  margin-top: 5px;
+}
+
+.avatar-uploader :deep(.el-button) {
+  font-size: 13px;
 }
 
 .login-container {
@@ -809,6 +960,7 @@ body {
 
 .main-content {
   padding: 30px;
+  padding-top: 140px;
   max-width: 1400px;
   margin: 0 auto;
 }
@@ -1075,8 +1227,8 @@ body {
   border-radius: 20px;
 }
 
-.el-input-number {
-  width: 100px;
+.meal-card :deep(.el-input-number) {
+  width: 80px;
 }
 
 ::-webkit-scrollbar {
