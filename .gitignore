@@ -1,0 +1,29 @@
+# 依赖目录
+node_modules/
+backend/__pycache__/
+
+# 构建产物
+frontend/dist/
+frontend/dist_electron/
+
+# 数据库文件
+database/
+*.db
+
+# 日志文件
+*.log
+npm-debug.log*
+
+# 编辑器配置
+.vscode/
+.idea/
+*.swp
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# npm缓存
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
