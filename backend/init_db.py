@@ -98,6 +98,20 @@ def init_database():
         )
     ''')
 
+    # 充值申请表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS recharges (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            student_name TEXT NOT NULL,
+            amount REAL NOT NULL,
+            method TEXT NOT NULL,
+            status TEXT DEFAULT 'pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            approved_at TIMESTAMP
+        )
+    ''')
+
     # 创建默认管理员账户
     cursor.execute("INSERT OR IGNORE INTO admins (username, password, role) VALUES ('admin', 'admin123', 'admin')")
 

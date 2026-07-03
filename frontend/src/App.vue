@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="app-container">
     <!-- 顶部导航 -->
     <el-header v-if="isLoggedIn" class="header">
@@ -21,6 +21,11 @@
         <template v-if="isAdmin">
           <el-menu-item index="admin">学生管理</el-menu-item>
           <el-menu-item index="meals-admin">餐种管理</el-menu-item>
+          <el-menu-item index="recharge-admin">充值审核
+            <template #badge>
+              <el-badge v-if="pendingRecharges.length > 0" :value="pendingRecharges.length" class="badge-style" />
+            </template>
+          </el-menu-item>
           <el-menu-item index="stats">统计查询</el-menu-item>
         </template>
         <template v-else>
@@ -92,36 +97,69 @@
     <div v-else class="main-content">
       <!-- 首页 -->
       <div v-show="activeMenu === 'home'" class="page">
-        <h2>欢迎使用网上售饭系统</h2>
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <el-card>
-              <template #header>我的余额</template>
-              <div class="stat-value">¥{{ profile.balance || 0 }}</div>
-            </el-card>
-          </el-col>
-          <el-col :span="8">
-            <el-card>
-              <template #header>总订单数</template>
-              <div class="stat-value">{{ orderCount }}</div>
-            </el-card>
-          </el-col>
-          <el-col :span="8">
-            <el-card>
-              <template #header>账户状态</template>
-              <div class="stat-value">
-                <el-tag :type="profile.status === 'active' ? 'success' : 'warning'">
-                  {{ profile.status === 'active' ? '正常' : '待审核' }}
-                </el-tag>
-              </div>
-            </el-card>
-          </el-col>
-        </el-row>
-        <el-card style="margin-top: 20px">
-          <template #header>快捷操作</template>
-          <el-button type="primary" @click="activeMenu = 'meals'">浏览餐种</el-button>
-          <el-button type="success" @click="activeMenu = 'orders'">查看订单</el-button>
-        </el-card>
+        <template v-if="isAdmin">
+          <h2>欢迎使用网上售饭系统 - 管理员</h2>
+          <el-row :gutter="20">
+            <el-col :span="8">
+              <el-card>
+                <template #header>学生总数</template>
+                <div class="stat-value">{{ students.length }}</div>
+              </el-card>
+            </el-col>
+            <el-col :span="8">
+              <el-card>
+                <template #header>餐种总数</template>
+                <div class="stat-value">{{ allMeals.length }}</div>
+              </el-card>
+            </el-col>
+            <el-col :span="8">
+              <el-card>
+                <template #header>待处理充值申请</template>
+                <div class="stat-value" style="color: #f56c6c">{{ pendingRecharges.length }}</div>
+              </el-card>
+            </el-col>
+          </el-row>
+          <el-card style="margin-top: 20px">
+            <template #header>快捷操作</template>
+            <el-button type="primary" @click="activeMenu = 'admin'">学生管理</el-button>
+            <el-button type="success" @click="activeMenu = 'meals-admin'">餐种管理</el-button>
+            <el-button type="warning" @click="activeMenu = 'recharge-admin'">充值审核</el-button>
+            <el-button type="info" @click="activeMenu = 'stats'">统计查询</el-button>
+          </el-card>
+        </template>
+        <template v-else>
+          <h2>欢迎使用网上售饭系统</h2>
+          <el-row :gutter="20">
+            <el-col :span="8">
+              <el-card>
+                <template #header>我的余额</template>
+                <div class="stat-value">¥{{ profile.balance || 0 }}</div>
+              </el-card>
+            </el-col>
+            <el-col :span="8">
+              <el-card>
+                <template #header>总订单数</template>
+                <div class="stat-value">{{ orderCount }}</div>
+              </el-card>
+            </el-col>
+            <el-col :span="8">
+              <el-card>
+                <template #header>账户状态</template>
+                <div class="stat-value">
+                  <el-tag :type="profile.status === 'active' ? 'success' : 'warning'">
+                    {{ profile.status === 'active' ? '正常' : '待审核' }}
+                  </el-tag>
+                </div>
+              </el-card>
+            </el-col>
+          </el-row>
+          <el-card style="margin-top: 20px">
+            <template #header>快捷操作</template>
+            <el-button type="primary" @click="activeMenu = 'meals'">浏览餐种</el-button>
+            <el-button type="success" @click="activeMenu = 'orders'">查看订单</el-button>
+            <el-button type="warning" @click="activeMenu = 'recharge'">余额充值</el-button>
+          </el-card>
+        </template>
       </div>
 
       <!-- 餐种浏览 -->
@@ -135,7 +173,10 @@
         <el-row :gutter="20">
           <el-col v-for="meal in meals" :key="meal.id" :span="6">
             <el-card class="meal-card">
-              <div class="meal-image">{{ meal.name.charAt(0) }}</div>
+              <div class="meal-image" v-if="meal.image">
+                <img :src="meal.image" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;" />
+              </div>
+              <div class="meal-image" v-else>{{ meal.name.charAt(0) }}</div>
               <div class="meal-name">{{ meal.name }}</div>
               <div class="meal-group">{{ meal.group_name }}</div>
               <div class="meal-price">¥{{ meal.price }}</div>
@@ -183,6 +224,79 @@
           <el-table-column label="操作" width="150">
             <template #default="{ row }">
               <el-button size="small" @click="showRatingDialog(row)">评价</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <!-- 学生充值申请 -->
+      <div v-show="activeMenu === 'recharge'" class="page">
+        <h2>余额充值</h2>
+        <el-card style="max-width: 500px">
+          <el-form :model="rechargeApplyForm" label-width="100px">
+            <el-form-item label="当前余额">
+              <span style="font-size: 18px; font-weight: bold; color: #667eea;">¥{{ profile.balance || 0 }}</span>
+            </el-form-item>
+            <el-form-item label="充值金额">
+              <el-input-number v-model="rechargeApplyForm.amount" :min="1" :step="10" controls-position="right"
+                style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="充值方式">
+              <el-select v-model="rechargeApplyForm.method">
+                <el-option label="微信支付" value="wechat" />
+                <el-option label="支付宝" value="alipay" />
+                <el-option label="现金" value="cash" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" style="width: 100%" @click="submitRechargeApply">提交充值申请</el-button>
+            </el-form-item>
+          </el-form>
+        </el-card>
+        <el-card style="max-width: 500px; margin-top: 20px">
+          <template #header>充值记录</template>
+          <el-table :data="rechargeHistory" border>
+            <el-table-column prop="amount" label="金额">
+              <template #default="{ row }">¥{{ row.amount }}</template>
+            </el-table-column>
+            <el-table-column prop="method" label="方式">
+              <template #default="{ row }">
+                {{ row.method === 'wechat' ? '微信支付' : row.method === 'alipay' ? '支付宝' : '现金' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="status" label="状态">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'approved' ? 'success' : row.status === 'pending' ? 'warning' : 'danger'">
+                  {{ row.status === 'approved' ? '已通过' : row.status === 'pending' ? '待审核' : '已拒绝' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="created_at" label="申请时间" />
+            <el-table-column prop="approved_at" label="处理时间" />
+          </el-table>
+        </el-card>
+      </div>
+
+      <!-- 管理员充值审核 -->
+      <div v-show="activeMenu === 'recharge-admin'" class="page">
+        <h2>充值审核</h2>
+        <el-button type="primary" @click="loadRechargeApplications">刷新</el-button>
+        <el-table :data="pendingRecharges" border style="margin-top: 20px">
+          <el-table-column prop="student_id" label="学号" />
+          <el-table-column prop="student_name" label="姓名" />
+          <el-table-column prop="amount" label="金额">
+            <template #default="{ row }">¥{{ row.amount }}</template>
+          </el-table-column>
+          <el-table-column prop="method" label="方式">
+            <template #default="{ row }">
+              {{ row.method === 'wechat' ? '微信支付' : row.method === 'alipay' ? '支付宝' : '现金' }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="created_at" label="申请时间" />
+          <el-table-column label="操作" width="150">
+            <template #default="{ row }">
+              <el-button type="success" size="small" @click="approveRecharge(row.id)">通过</el-button>
+              <el-button type="danger" size="small" @click="rejectRecharge(row.id)">拒绝</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -357,6 +471,15 @@
             </el-form-item>
             <el-form-item label="价格"><el-input-number v-model="mealForm.price" :min="0" /></el-form-item>
             <el-form-item label="库存"><el-input-number v-model="mealForm.stock" :min="0" /></el-form-item>
+            <el-form-item label="图片">
+              <div v-if="mealForm.image" style="margin-bottom: 10px;">
+                <img :src="mealForm.image"
+                  style="width: 120px; height: 120px; object-fit: cover; border-radius: 8px;" />
+              </div>
+              <el-upload class="avatar-uploader" :show-file-list="false" :http-request="handleMealImageUpload">
+                <el-button type="primary" size="small">上传图片</el-button>
+              </el-upload>
+            </el-form-item>
             <el-form-item label="描述"><el-input v-model="mealForm.description" type="textarea" /></el-form-item>
           </el-form>
           <template #footer>
@@ -427,7 +550,7 @@ const defaultAvatar = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy5
 
 const goToProfile = () => {
   activeMenu.value = 'profile'
-  localStorage.setItem('canteen_active_menu', 'profile')
+  sessionStorage.setItem('canteen_active_menu', 'profile')
 }
 
 // 餐种
@@ -465,6 +588,11 @@ const mealDialogVisible = ref(false)
 const editingMeal = ref(null)
 const mealForm = ref({ name: '', group_name: '', price: 0, stock: 100, description: '' })
 
+// 充值申请
+const rechargeApplyForm = ref({ amount: 100, method: 'wechat' })
+const rechargeHistory = ref([])
+const pendingRecharges = ref([])
+
 // 方法
 const handleLogin = async () => {
   try {
@@ -473,7 +601,7 @@ const handleLogin = async () => {
       currentUser.value = res.user
       isAdmin.value = false
       isLoggedIn.value = true
-      localStorage.setItem('canteen_user', JSON.stringify(res.user))
+      sessionStorage.setItem('canteen_user', JSON.stringify(res.user))
       loadProfile()
       loadOrders()
     } else {
@@ -491,7 +619,7 @@ const handleAdminLogin = async () => {
       currentUser.value = res.user
       isAdmin.value = true
       isLoggedIn.value = true
-      localStorage.setItem('canteen_admin', JSON.stringify(res.user))
+      sessionStorage.setItem('canteen_admin', JSON.stringify(res.user))
       loadStudents()
       loadAllMeals()
       loadMealStats()
@@ -522,9 +650,9 @@ const logout = () => {
   isAdmin.value = false
   currentUser.value = {}
   activeMenu.value = 'home'
-  localStorage.removeItem('canteen_user')
-  localStorage.removeItem('canteen_admin')
-  localStorage.removeItem('canteen_active_menu')
+  sessionStorage.removeItem('canteen_user')
+  sessionStorage.removeItem('canteen_admin')
+  sessionStorage.removeItem('canteen_active_menu')
   loginForm.value = { student_id: '', password: '', username: '' }
   registerForm.value = { student_id: '', name: '', password: '', phone: '' }
 }
@@ -541,7 +669,7 @@ const savePhone = async () => {
       editingPhone.value = false
       profile.value.phone = editPhoneForm.value.phone
       currentUser.value.phone = editPhoneForm.value.phone
-      localStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
+      sessionStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
     } else {
       ElMessage.error(res.message)
     }
@@ -561,7 +689,7 @@ const handleAvatarUpload = async (options) => {
   reader.onload = (e) => {
     const avatarData = e.target.result
     currentUser.value.avatar = avatarData
-    localStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
+    sessionStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
     // 同时更新后端
     api.updateProfile({ student_id: currentUser.value.student_id, avatar: avatarData }).then(res => {
       if (res.success) {
@@ -631,7 +759,7 @@ const loadMealStats = async () => {
 
 const handleMenuSelect = (key) => {
   activeMenu.value = key
-  localStorage.setItem('canteen_active_menu', key)
+  sessionStorage.setItem('canteen_active_menu', key)
   if (key === 'meals') loadMeals()
   if (key === 'stats') {
     loadDailyStats()
@@ -758,9 +886,19 @@ const showMealDialog = (meal = null) => {
   if (meal) {
     mealForm.value = { ...meal }
   } else {
-    mealForm.value = { name: '', group_name: '荤菜组', price: 0, stock: 100, description: '' }
+    mealForm.value = { name: '', group_name: '荤菜组', price: 0, stock: 100, description: '', image: '' }
   }
   mealDialogVisible.value = true
+}
+
+const handleMealImageUpload = async (options) => {
+  const { file } = options
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    mealForm.value.image = e.target.result
+    ElMessage.success('图片上传成功')
+  }
+  reader.readAsDataURL(file)
 }
 
 const saveMeal = async () => {
@@ -785,11 +923,79 @@ const handleDeleteMeal = async (id) => {
   loadAllMeals()
 }
 
+// 充值申请相关
+const submitRechargeApply = async () => {
+  if (!rechargeApplyForm.value.amount || rechargeApplyForm.value.amount <= 0) {
+    ElMessage.warning('请输入有效的充值金额')
+    return
+  }
+  try {
+    const res = await api.applyRecharge({
+      student_id: currentUser.value.student_id,
+      amount: rechargeApplyForm.value.amount,
+      method: rechargeApplyForm.value.method
+    })
+    if (res.success) {
+      ElMessage.success('充值申请提交成功，等待管理员审核')
+      rechargeApplyForm.value = { amount: 100, method: 'wechat' }
+      loadRechargeHistory()
+      loadProfile()
+    } else {
+      ElMessage.error(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('提交失败')
+  }
+}
+
+const loadRechargeHistory = async () => {
+  const res = await api.getRechargeHistory(currentUser.value.student_id)
+  if (res.success) {
+    rechargeHistory.value = res.recharges
+  }
+}
+
+const loadRechargeApplications = async () => {
+  const res = await api.getRechargeApplications()
+  if (res.success) {
+    pendingRecharges.value = res.recharges
+  }
+}
+
+const approveRecharge = async (id) => {
+  try {
+    const res = await api.approveRecharge(id)
+    if (res.success) {
+      ElMessage.success('充值已通过')
+      loadRechargeApplications()
+      loadStudents()
+    } else {
+      ElMessage.error(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('操作失败')
+  }
+}
+
+const rejectRecharge = async (id) => {
+  try {
+    const res = await api.rejectRecharge(id)
+    if (res.success) {
+      ElMessage.success('充值已拒绝')
+      loadRechargeApplications()
+    } else {
+      ElMessage.error(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('操作失败')
+  }
+}
+
 // 初始化
 onMounted(() => {
-  const user = localStorage.getItem('canteen_user')
-  const admin = localStorage.getItem('canteen_admin')
-  const savedMenu = localStorage.getItem('canteen_active_menu')
+  const user = sessionStorage.getItem('canteen_user')
+  const admin = sessionStorage.getItem('canteen_admin')
+  const savedMenu = sessionStorage.getItem('canteen_active_menu')
   if (user) {
     currentUser.value = JSON.parse(user)
     isAdmin.value = false
@@ -798,6 +1004,7 @@ onMounted(() => {
     loadProfile()
     loadOrders()
     loadMealGroups()
+    loadRechargeHistory()
   } else if (admin) {
     currentUser.value = JSON.parse(admin)
     isAdmin.value = true
@@ -807,6 +1014,7 @@ onMounted(() => {
     loadAllMeals()
     loadMealGroups()
     loadMealStats()
+    loadRechargeApplications()
   }
   loadMealGroups()
 })
@@ -1248,5 +1456,10 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
+}
+
+.badge-style {
+  top: -5px;
+  right: -10px;
 }
 </style>

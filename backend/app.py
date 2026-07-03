@@ -429,6 +429,110 @@ def recharge_balance():
 
     return jsonify({'success': True})
 
+# ==================== 学生充值 ====================
+
+@app.route('/api/student/recharge', methods=['POST'])
+def apply_recharge():
+    data = request.json
+    student_id = data.get('student_id')
+    amount = data.get('amount')
+    method = data.get('method', 'wechat')
+
+    if not student_id or not amount or amount <= 0:
+        return jsonify({'success': False, 'message': '充值信息不完整'})
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute('SELECT id, name FROM students WHERE student_id = ? AND status = ?',
+                  (student_id, 'active'))
+    student = cursor.fetchone()
+
+    if not student:
+        conn.close()
+        return jsonify({'success': False, 'message': '学生不存在或未激活'})
+
+    student_name = student['name'] if isinstance(student, dict) else student[1]
+
+    cursor.execute('''
+        INSERT INTO recharges (student_id, student_name, amount, method, status, created_at)
+        VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))
+    ''', (student_id, student_name, amount, method, 'pending'))
+
+    conn.commit()
+    conn.close()
+
+    return jsonify({'success': True, 'message': '充值申请已提交，等待审核'})
+
+@app.route('/api/student/recharges', methods=['GET'])
+def get_recharge_history():
+    student_id = request.args.get('student_id')
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute('SELECT * FROM recharges WHERE student_id = ? ORDER BY created_at DESC',
+                  (student_id,))
+    recharges = [dict_from_row(row) for row in cursor.fetchall()]
+    conn.close()
+
+    return jsonify({'success': True, 'recharges': recharges})
+
+# ==================== 充值审核 ====================
+
+@app.route('/api/admin/recharges', methods=['GET'])
+def get_recharge_applications():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT r.*, s.name as student_name
+        FROM recharges r
+        JOIN students s ON r.student_id = s.student_id
+        ORDER BY r.created_at DESC
+    ''')
+    recharges = [dict_from_row(row) for row in cursor.fetchall()]
+    conn.close()
+    return jsonify({'success': True, 'recharges': recharges})
+
+@app.route('/api/admin/recharges/<int:recharge_id>/approve', methods=['POST'])
+def approve_recharge(recharge_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    cursor.execute('SELECT student_id, amount FROM recharges WHERE id = ? AND status = ?',
+                  (recharge_id, 'pending'))
+    recharge = cursor.fetchone()
+    
+    if not recharge:
+        conn.close()
+        return jsonify({'success': False, 'message': '充值申请不存在或已处理'})
+    
+    cursor.execute('UPDATE students SET balance = balance + ? WHERE student_id = ?',
+                  (recharge['amount'], recharge['student_id']))
+    
+    cursor.execute('''
+        INSERT INTO transactions (student_id, type, amount, description)
+        VALUES (?, 'recharge', ?, '自助充值')
+    ''', (recharge['student_id'], recharge['amount']))
+    
+    cursor.execute('UPDATE recharges SET status = ? WHERE id = ?', ('approved', recharge_id))
+    
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+@app.route('/api/admin/recharges/<int:recharge_id>/reject', methods=['POST'])
+def reject_recharge(recharge_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    cursor.execute('UPDATE recharges SET status = ? WHERE id = ? AND status = ?',
+                  ('rejected', recharge_id, 'pending'))
+    conn.commit()
+    conn.close()
+    
+    return jsonify({'success': True})
+
 # ==================== 统计功能 ====================
 
 @app.route('/api/stats/daily', methods=['GET'])

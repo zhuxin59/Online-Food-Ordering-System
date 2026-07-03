@@ -47,12 +47,19 @@ export default {
   // 评价
   addRating: (data) => api.post('/ratings', data),
 
+  // 充值
+  applyRecharge: (data) => api.post('/student/recharge', data),
+  getRechargeHistory: (studentId) => api.get('/student/recharges', { params: { student_id: studentId } }),
+
   // 管理员 - 学生管理
   getStudents: () => api.get('/admin/students'),
   approveStudent: (id) => api.post(`/admin/students/${id}/approve`),
   rejectStudent: (id) => api.post(`/admin/students/${id}/reject`),
   deleteStudent: (id) => api.delete(`/admin/students/${id}`),
   rechargeBalance: (data) => api.post('/admin/balance', data),
+  getRechargeApplications: () => api.get('/admin/recharges'),
+  approveRecharge: (id) => api.post(`/admin/recharges/${id}/approve`),
+  rejectRecharge: (id) => api.post(`/admin/recharges/${id}/reject`),
 
   // 统计
   getDailyStats: (date) => api.get('/stats/daily', { params: { date } }),
