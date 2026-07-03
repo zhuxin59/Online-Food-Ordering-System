@@ -488,6 +488,7 @@ def get_recharge_applications():
         SELECT r.*, s.name as student_name
         FROM recharges r
         JOIN students s ON r.student_id = s.student_id
+        WHERE r.status = 'pending'
         ORDER BY r.created_at DESC
     ''')
     recharges = [dict_from_row(row) for row in cursor.fetchall()]
@@ -528,6 +529,17 @@ def reject_recharge(recharge_id):
     
     cursor.execute('UPDATE recharges SET status = ? WHERE id = ? AND status = ?',
                   ('rejected', recharge_id, 'pending'))
+    conn.commit()
+    conn.close()
+    
+    return jsonify({'success': True})
+
+@app.route('/api/admin/recharges/<int:recharge_id>', methods=['DELETE'])
+def delete_recharge(recharge_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    cursor.execute('DELETE FROM recharges WHERE id = ?', (recharge_id,))
     conn.commit()
     conn.close()
     

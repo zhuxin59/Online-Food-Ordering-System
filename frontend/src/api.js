@@ -60,6 +60,7 @@ export default {
   getRechargeApplications: () => api.get('/admin/recharges'),
   approveRecharge: (id) => api.post(`/admin/recharges/${id}/approve`),
   rejectRecharge: (id) => api.post(`/admin/recharges/${id}/reject`),
+  deleteRecharge: (id) => api.delete(`/admin/recharges/${id}`),
 
   // 统计
   getDailyStats: (date) => api.get('/stats/daily', { params: { date } }),

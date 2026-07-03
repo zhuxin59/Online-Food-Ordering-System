@@ -21,10 +21,11 @@
         <template v-if="isAdmin">
           <el-menu-item index="admin">学生管理</el-menu-item>
           <el-menu-item index="meals-admin">餐种管理</el-menu-item>
-          <el-menu-item index="recharge-admin">充值审核
-            <template #badge>
-              <el-badge v-if="pendingRecharges.length > 0" :value="pendingRecharges.length" class="badge-style" />
-            </template>
+          <el-menu-item index="recharge-admin">
+            <span>充值审核</span>
+            <span v-if="pendingRecharges.length > 0" class="nav-badge">
+              {{ pendingRecharges.length > 99 ? '99+' : pendingRecharges.length }}
+            </span>
           </el-menu-item>
           <el-menu-item index="stats">统计查询</el-menu-item>
         </template>
@@ -293,10 +294,11 @@
             </template>
           </el-table-column>
           <el-table-column prop="created_at" label="申请时间" />
-          <el-table-column label="操作" width="150">
+          <el-table-column label="操作" width="220">
             <template #default="{ row }">
               <el-button type="success" size="small" @click="approveRecharge(row.id)">通过</el-button>
-              <el-button type="danger" size="small" @click="rejectRecharge(row.id)">拒绝</el-button>
+              <el-button type="warning" size="small" @click="rejectRecharge(row.id)">拒绝</el-button>
+              <el-button type="danger" size="small" @click="deleteRecharge(row.id)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -592,6 +594,7 @@ const mealForm = ref({ name: '', group_name: '', price: 0, stock: 100, descripti
 const rechargeApplyForm = ref({ amount: 100, method: 'wechat' })
 const rechargeHistory = ref([])
 const pendingRecharges = ref([])
+let rechargeRefreshTimer = null
 
 // 方法
 const handleLogin = async () => {
@@ -623,6 +626,8 @@ const handleAdminLogin = async () => {
       loadStudents()
       loadAllMeals()
       loadMealStats()
+      loadRechargeApplications()
+      startRechargeRefresh()
     } else {
       ElMessage.error(res.message)
     }
@@ -962,6 +967,20 @@ const loadRechargeApplications = async () => {
   }
 }
 
+const startRechargeRefresh = () => {
+  if (rechargeRefreshTimer) return
+  rechargeRefreshTimer = setInterval(() => {
+    loadRechargeApplications()
+  }, 5000)
+}
+
+const stopRechargeRefresh = () => {
+  if (rechargeRefreshTimer) {
+    clearInterval(rechargeRefreshTimer)
+    rechargeRefreshTimer = null
+  }
+}
+
 const approveRecharge = async (id) => {
   try {
     const res = await api.approveRecharge(id)
@@ -988,6 +1007,20 @@ const rejectRecharge = async (id) => {
     }
   } catch (e) {
     ElMessage.error('操作失败')
+  }
+}
+
+const deleteRecharge = async (id) => {
+  try {
+    const res = await api.deleteRecharge(id)
+    if (res.success) {
+      ElMessage.success('充值记录已删除')
+      loadRechargeApplications()
+    } else {
+      ElMessage.error(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('删除失败')
   }
 }
 
@@ -1461,5 +1494,54 @@ body {
 .badge-style {
   top: -5px;
   right: -10px;
+}
+
+.nav-badge {
+  position: absolute;
+  top: 6px;
+  right: 0px;
+  background-color: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: bold;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  border-radius: 50%;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+  animation: badgePulse 2s infinite;
+}
+
+@keyframes badgePulse {
+  0% {
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+  }
+
+  50% {
+    box-shadow: 0 2px 12px rgba(239, 68, 68, 0.7);
+  }
+
+  100% {
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+  }
+}
+
+.page-header {
+  position: relative;
+  display: inline-block;
+}
+
+.pending-badge {
+  position: absolute;
+  top: -8px;
+  right: -20px;
+  background-color: #f56c6c;
+  color: #fff;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  min-width: 20px;
+  text-align: center;
 }
 </style>
