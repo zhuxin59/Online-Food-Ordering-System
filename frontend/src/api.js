@@ -46,6 +46,7 @@ export default {
 
   // 评价
   addRating: (data) => api.post('/ratings', data),
+  getAllRatings: () => api.get('/admin/ratings'),
 
   // 充值
   applyRecharge: (data) => api.post('/student/recharge', data),
@@ -65,5 +66,14 @@ export default {
   // 统计
   getDailyStats: (date) => api.get('/stats/daily', { params: { date } }),
   getMonthlyStats: (year, month) => api.get('/stats/monthly', { params: { year, month } }),
-  getMealStats: () => api.get('/stats/meal')
+  getMealStats: () => api.get('/stats/meal'),
+
+  // 上传
+  uploadImage: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return axios.post('/api/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }).then(res => res.data)
+  }
 }

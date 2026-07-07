@@ -1,11 +1,19 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from datetime import datetime, timedelta
 import sqlite3
 import os
+import uuid
+from init_db import init_database
 
 app = Flask(__name__)
 CORS(app)
+
+UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), '..', 'uploads')
+if not os.path.exists(UPLOAD_FOLDER):
+    os.makedirs(UPLOAD_FOLDER)
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
 DATABASE = os.path.join(os.path.dirname(__file__), '..', 'database', 'canteen.db')
 
@@ -105,6 +113,30 @@ def get_profile():
         return jsonify({'success': False, 'message': '学生不存在'})
 
     return jsonify({'success': True, 'student': dict_from_row(student)})
+
+@app.route('/api/upload', methods=['POST'])
+def upload_image():
+    if 'file' not in request.files:
+        return jsonify({'success': False, 'message': '没有上传文件'})
+    
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'success': False, 'message': '文件名不能为空'})
+    
+    allowed_extensions = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+    if '.' in file.filename and file.filename.rsplit('.', 1)[1].lower() not in allowed_extensions:
+        return jsonify({'success': False, 'message': '只支持图片格式'})
+    
+    ext = file.filename.rsplit('.', 1)[1].lower()
+    filename = f"{uuid.uuid4().hex}.{ext}"
+    file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+    file.save(file_path)
+    
+    return jsonify({'success': True, 'url': f'/uploads/{filename}'})
+
+@app.route('/uploads/<filename>')
+def uploaded_file(filename):
+    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
 @app.route('/api/student/history', methods=['GET'])
 def get_order_history():
@@ -352,6 +384,25 @@ def get_meal_ratings(meal_id):
         WHERE r.meal_id = ?
         ORDER BY r.created_at DESC
     ''', (meal_id,))
+
+    ratings = [dict_from_row(row) for row in cursor.fetchall()]
+    conn.close()
+
+    return jsonify({'success': True, 'ratings': ratings})
+
+@app.route('/api/admin/ratings', methods=['GET'])
+def get_all_ratings():
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute('''
+        SELECT r.*, m.name as meal_name, s.name as student_name
+        FROM ratings r
+        JOIN meals m ON r.meal_id = m.id
+        JOIN orders o ON r.order_id = o.id
+        JOIN students s ON o.student_id = s.student_id
+        ORDER BY r.created_at DESC
+    ''')
 
     ratings = [dict_from_row(row) for row in cursor.fetchall()]
     conn.close()
@@ -654,4 +705,5 @@ def meal_stats():
     return jsonify({'success': True, 'meals': meals})
 
 if __name__ == '__main__':
+    init_database()
     app.run(debug=True, port=5000)

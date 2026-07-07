@@ -27,6 +27,7 @@
               {{ pendingRecharges.length > 99 ? '99+' : pendingRecharges.length }}
             </span>
           </el-menu-item>
+          <el-menu-item index="ratings-admin">评价管理</el-menu-item>
           <el-menu-item index="stats">统计查询</el-menu-item>
         </template>
         <template v-else>
@@ -301,6 +302,23 @@
               <el-button type="danger" size="small" @click="deleteRecharge(row.id)">删除</el-button>
             </template>
           </el-table-column>
+        </el-table>
+      </div>
+
+      <!-- 评价管理 -->
+      <div v-show="activeMenu === 'ratings-admin'" class="page">
+        <h2>评价管理</h2>
+        <el-button type="primary" @click="loadAllRatings">刷新</el-button>
+        <el-table :data="allRatings" border style="margin-top: 20px">
+          <el-table-column prop="student_name" label="学生姓名" />
+          <el-table-column prop="meal_name" label="菜品名称" />
+          <el-table-column prop="rating" label="评分">
+            <template #default="{ row }">
+              <el-rate v-model="row.rating" disabled size="small" />
+            </template>
+          </el-table-column>
+          <el-table-column prop="comment" label="评价内容" />
+          <el-table-column prop="created_at" label="评价时间" />
         </el-table>
       </div>
 
@@ -594,6 +612,7 @@ const mealForm = ref({ name: '', group_name: '', price: 0, stock: 100, descripti
 const rechargeApplyForm = ref({ amount: 100, method: 'wechat' })
 const rechargeHistory = ref([])
 const pendingRecharges = ref([])
+const allRatings = ref([])
 let rechargeRefreshTimer = null
 
 // 方法
@@ -689,20 +708,24 @@ const startEditPhone = () => {
 }
 
 const handleAvatarUpload = async (options) => {
-  const { file } = options
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const avatarData = e.target.result
-    currentUser.value.avatar = avatarData
-    sessionStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
-    // 同时更新后端
-    api.updateProfile({ student_id: currentUser.value.student_id, avatar: avatarData }).then(res => {
-      if (res.success) {
-        ElMessage.success('头像更新成功')
-      }
-    })
+  const { file, onSuccess, onError } = options
+  try {
+    const res = await api.uploadImage(file)
+    if (res.success) {
+      const avatarUrl = res.url
+      currentUser.value.avatar = avatarUrl
+      sessionStorage.setItem('canteen_user', JSON.stringify(currentUser.value))
+      await api.updateProfile({ student_id: currentUser.value.student_id, avatar: avatarUrl })
+      ElMessage.success('头像更新成功')
+      if (onSuccess) onSuccess(res)
+    } else {
+      ElMessage.error(res.message)
+      if (onError) onError(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('头像上传失败')
+    if (onError) onError(e.message)
   }
-  reader.readAsDataURL(file)
 }
 
 const loadProfile = async () => {
@@ -897,13 +920,21 @@ const showMealDialog = (meal = null) => {
 }
 
 const handleMealImageUpload = async (options) => {
-  const { file } = options
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    mealForm.value.image = e.target.result
-    ElMessage.success('图片上传成功')
+  const { file, onSuccess, onError } = options
+  try {
+    const res = await api.uploadImage(file)
+    if (res.success) {
+      mealForm.value.image = res.url
+      ElMessage.success('图片上传成功')
+      if (onSuccess) onSuccess(res)
+    } else {
+      ElMessage.error(res.message)
+      if (onError) onError(res.message)
+    }
+  } catch (e) {
+    ElMessage.error('图片上传失败')
+    if (onError) onError(e.message)
   }
-  reader.readAsDataURL(file)
 }
 
 const saveMeal = async () => {
@@ -964,6 +995,13 @@ const loadRechargeApplications = async () => {
   const res = await api.getRechargeApplications()
   if (res.success) {
     pendingRecharges.value = res.recharges
+  }
+}
+
+const loadAllRatings = async () => {
+  const res = await api.getAllRatings()
+  if (res.success) {
+    allRatings.value = res.ratings
   }
 }
 
