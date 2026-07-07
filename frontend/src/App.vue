@@ -614,6 +614,7 @@ const rechargeHistory = ref([])
 const pendingRecharges = ref([])
 const allRatings = ref([])
 let rechargeRefreshTimer = null
+let ratingsRefreshTimer = null
 
 // 方法
 const handleLogin = async () => {
@@ -647,6 +648,7 @@ const handleAdminLogin = async () => {
       loadMealStats()
       loadRechargeApplications()
       startRechargeRefresh()
+      startRatingsRefresh()
     } else {
       ElMessage.error(res.message)
     }
@@ -670,6 +672,8 @@ const handleRegister = async () => {
 }
 
 const logout = () => {
+  stopRechargeRefresh()
+  stopRatingsRefresh()
   isLoggedIn.value = false
   isAdmin.value = false
   currentUser.value = {}
@@ -1016,6 +1020,21 @@ const stopRechargeRefresh = () => {
   if (rechargeRefreshTimer) {
     clearInterval(rechargeRefreshTimer)
     rechargeRefreshTimer = null
+  }
+}
+
+const startRatingsRefresh = () => {
+  if (ratingsRefreshTimer) return
+  loadAllRatings()
+  ratingsRefreshTimer = setInterval(() => {
+    loadAllRatings()
+  }, 5000)
+}
+
+const stopRatingsRefresh = () => {
+  if (ratingsRefreshTimer) {
+    clearInterval(ratingsRefreshTimer)
+    ratingsRefreshTimer = null
   }
 }
 
